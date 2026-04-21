@@ -1,0 +1,8 @@
+{
+	"InstallScripts" : 
+	[
+		"C:/Users/19539/Desktop/TinyJson/build/cmake_install.cmake",
+		"C:/Users/19539/Desktop/TinyJson/build/test/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

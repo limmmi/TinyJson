@@ -35,3 +35,5 @@ set_target_properties(TinyJson_static PROPERTIES OUTPUT_NAME "TinyJson_s")
 if(WIN32)
     target_compile_definitions(TinyJson_static PUBLIC TINYJSON_STATIC)
 endif()
+
+add_subdirectory(test)

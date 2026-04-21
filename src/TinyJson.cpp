@@ -1,261 +1,361 @@
 #include "TinyJson.h"
-#include <iostream>
-#include <cmath>    // HUGE_VAL
-#include <cstdio>  // sprintf_s
+#include <cmath>
+#include <cstring>
+#include <sstream>
+#include <vector>
+#include <unordered_map>
 
-using namespace TinyJson;
+namespace TinyJson {
 
-int Json::skipBlanks(const char*& p){
-    int skip_nums = 0;
-    while ((*p == ' '  || *p == '\t' || *p == '\n' || *p == '\r') && *p != '\0')
-    {
-        p++;
-        skip_nums++;
-    }
-    return skip_nums;
-}
+// Null value implementation
+class JsonValueNull final : public IJsonValue {
+public:
+    IJsonValue* clone() const override { return CreateNull(); }
+    std::string toString() const override { return "null"; }
+    bool isNull() const override { return true; }
+    bool isBool() const override { return false; }
+    bool isNumber() const override { return false; }
+    bool isString() const override { return false; }
+    bool isArray() const override { return false; }
+    bool isObject() const override { return false; }
+    bool getBoolValue(bool& ok) const override { ok = false; return false; }
+    double getNumberValue(bool& ok) const override { ok = false; return 0.0; }
+    const std::string& getStringValue(bool& ok) const override { ok = false; static std::string empty; return empty; }
+    IJsonArray* getArrayValue() override { return nullptr; }
+    const IJsonArray* getArrayValue() const override { return nullptr; }
+    IJsonObject* getObjectValue() override { return nullptr; }
+    const IJsonObject* getObjectValue() const override { return nullptr; }
+};
 
-Json::ParseRes Json::parseJson(Json& json,const char* context, int size){
-    ParseRes res;
-    if(json.root->type != JsonType::NOT_INIT){
-        res =  ParseRes::JSON_USED;
-        return res;
-    }
-    if(json.root == nullptr){
-        return ParseRes::INIT_ERROR;
-    }
-    json.context_start_p = context;
-    json.cur_p = context;
-    json.context_size = size;
-    json.cur_size = 0;
-    json.context_end_p = context + size;
-    res = Json::parseValue(json, *json.root);
-    if(res != ParseRes::PARSE_OK){
-        json.cur_p = json.context_start_p;
-        return res;
-    }
-    json.cur_size += skipBlanks(json.cur_p);
-    if(json.cur_size < json.context_size && *json.cur_p != '\0'){
-        res = ParseRes::PARSE_INVALID;
-    }
-    return res;
-}
+// Bool value implementation
+class JsonValueBool final : public IJsonValue {
+    bool value;
+public:
+    JsonValueBool(bool v) : value(v) {}
+    IJsonValue* clone() const override { return CreateBool(value); }
+    std::string toString() const override { return value ? "true" : "false"; }
+    bool isNull() const override { return false; }
+    bool isBool() const override { return true; }
+    bool isNumber() const override { return false; }
+    bool isString() const override { return false; }
+    bool isArray() const override { return false; }
+    bool isObject() const override { return false; }
+    bool getBoolValue(bool& ok) const override { ok = true; return value; }
+    double getNumberValue(bool& ok) const override { ok = false; return 0.0; }
+    const std::string& getStringValue(bool& ok) const override { ok = false; static std::string empty; return empty; }
+    IJsonArray* getArrayValue() override { return nullptr; }
+    const IJsonArray* getArrayValue() const override { return nullptr; }
+    IJsonObject* getObjectValue() override { return nullptr; }
+    const IJsonObject* getObjectValue() const override { return nullptr; }
+};
 
-Json::ParseRes Json::parseJson(Json& json,const char* context){
-    const char* p = context;
-    int context_size = 0;
-    while(*p != '\0'){
-        context_size++;
-        p++;
-    }
-    return parseJson(json, context, context_size);
-}
+// Number value implementation
+class JsonValueNumber final : public IJsonValue {
+    double value;
+public:
+    JsonValueNumber(double v) : value(v) {}
+    IJsonValue* clone() const override { return CreateNumber(value); }
+    std::string toString() const override { return std::to_string(value); }
+    bool isNull() const override { return false; }
+    bool isBool() const override { return false; }
+    bool isNumber() const override { return true; }
+    bool isString() const override { return false; }
+    bool isArray() const override { return false; }
+    bool isObject() const override { return false; }
+    bool getBoolValue(bool& ok) const override { ok = false; return false; }
+    double getNumberValue(bool& ok) const override { ok = true; return value; }
+    const std::string& getStringValue(bool& ok) const override { ok = false; static std::string empty; return empty; }
+    IJsonArray* getArrayValue() override { return nullptr; }
+    const IJsonArray* getArrayValue() const override { return nullptr; }
+    IJsonObject* getObjectValue() override { return nullptr; }
+    const IJsonObject* getObjectValue() const override { return nullptr; }
+};
 
-Json::ParseRes Json::parseJson(Json& json){
-    return parseJson(json, json.context_start_p, json.context_size);
-}
-
-Json::ParseRes Json::parseValue(Json& json, Value& value){
-    Json::ParseRes res;
-    const char*& p = json.cur_p;
-    json.cur_size += skipBlanks(json.cur_p);
-    const char* start = json.cur_p;
-    if(json.cur_size >= json.context_size)
-    {
-        value.type = JsonType::NOT_INIT;
-        res =  ParseRes::VALUE_VOID;
-        return res;
-    }
-    switch (*p)
-    {
-    case 'n':
-        res = parseNull(json, value);
-        break;
-    case 't':
-        res = parseBoolen(json, value);
-        break;
-    case 'f':
-        res = parseBoolen(json, value);
-        break;
-    case '"':
-        res = parseString(json, value);
-        break;
-    case '[':
-        res = parseArray(json, value);
-        break;
-    case '{':
-        res = parseObject(json, value);
-        break;
-    case '-': 
-    case '0': case '1': case '2': case '3': case '4':
-    case '5': case '6': case '7': case '8': case '9':
-        res = parseNumber(json, value);
-        break;
-    default:
-        res = ParseRes::PARSE_INVALID;   // include '\0'
-        break;
-    }
-    if(res != ParseRes::PARSE_OK){
-        p = start;
-    }
-    return res;
-}
-
-Json::ParseRes Json::parseNull(Json& json, Value& value){
-    Json::ParseRes res;
-    const char*& p = json.cur_p;
-    if(json.cur_size + 4 > json.context_size){
-        return ParseRes::PARSE_INVALID;
-    }
-    if(*p!='n' || *(p+1)!='u' || *(p+2)!='l' || *(p+3)!='l'){
-        res = ParseRes::PARSE_INVALID;
-    }
-    else{
-        value.type = JsonType::JSON_NULL;
-        value.v.null_val = NULL;
-        json.cur_p += 4;
-        json.cur_size += 4;
-        res = ParseRes::PARSE_OK;
-    }
-    return res;
-}
-
-Json::ParseRes Json::parseBoolen(Json& json, Value& value){
-    Json::ParseRes res;
-    const char*& p = json.cur_p;
-    if(*p=='t'){
-        if(json.cur_size + 4 > json.context_size){
-            return ParseRes::PARSE_INVALID;
+// String value implementation
+class JsonValueString final : public IJsonValue {
+    std::string value;
+public:
+    JsonValueString(const std::string& v) : value(v) {}
+    JsonValueString(std::string&& v) : value(std::move(v)) {}
+    IJsonValue* clone() const override { return CreateString(value); }
+    std::string toString() const override {
+        std::string result = "\"";
+        for (char c : value) {
+            switch (c) {
+                case '"':  result += "\\\""; break;
+                case '\\': result += "\\\\"; break;
+                case '\b': result += "\\b"; break;
+                case '\f': result += "\\f"; break;
+                case '\n': result += "\\n"; break;
+                case '\r': result += "\\r"; break;
+                case '\t': result += "\\t"; break;
+                default:   result += c; break;
+            }
         }
-        if(*(p+1)!='r'||*(p+2)!='u'||*(p+3)!='e')
-        {
-            res = ParseRes::PARSE_INVALID;
-        }
-        else{
-            value.type = JsonType::JSON_BOOLEN;
-            value.v.bool_val = new bool(true);
-            json.cur_p += 4;
-            json.cur_size += 4;
-            res = ParseRes::PARSE_OK;
-        }
+        result += "\"";
+        return result;
     }
-    else if(*p=='f'){
-        if(json.cur_size + 5 > json.context_size){
-            return ParseRes::PARSE_INVALID;
+    bool isNull() const override { return false; }
+    bool isBool() const override { return false; }
+    bool isNumber() const override { return false; }
+    bool isString() const override { return true; }
+    bool isArray() const override { return false; }
+    bool isObject() const override { return false; }
+    bool getBoolValue(bool& ok) const override { ok = false; return false; }
+    double getNumberValue(bool& ok) const override { ok = false; return 0.0; }
+    const std::string& getStringValue(bool& ok) const override { ok = true; return value; }
+    IJsonArray* getArrayValue() override { return nullptr; }
+    const IJsonArray* getArrayValue() const override { return nullptr; }
+    IJsonObject* getObjectValue() override { return nullptr; }
+    const IJsonObject* getObjectValue() const override { return nullptr; }
+};
+
+// Array implementation
+class JsonArrayImpl final : public IJsonArray {
+    std::vector<std::unique_ptr<IJsonValue>> values;
+public:
+    IJsonArray* clone() const override {
+        auto arr = CreateArrayImpl();
+        for (auto& v : values) {
+            arr->add(v->clone());
         }
-        if(*(p+1)!='a'||*(p+2)!='l'||*(p+3)!='s'||*(p+4)!='e')
-        {
-            res = ParseRes::PARSE_INVALID;
-        }
-        else{
-            value.type = JsonType::JSON_BOOLEN;
-            value.v.bool_val = new bool(false);
-            json.cur_p += 5;
-            json.cur_size += 5;
-            res = ParseRes::PARSE_OK;
-        }
-    }else{
-        res = ParseRes::PARSE_INVALID;
+        return arr;
     }
-    return res;
+    std::string toString() const override {
+        std::ostringstream ss;
+        ss << "[";
+        for (size_t i = 0; i < values.size(); ++i) {
+            if (i > 0) ss << ",";
+            ss << values[i]->toString();
+        }
+        ss << "]";
+        return ss.str();
+    }
+    size_t getSize() const override { return values.size(); }
+    bool isEmpty() const override { return values.empty(); }
+    IJsonValue* at(size_t index) override {
+        return index < values.size() ? values[index].get() : nullptr;
+    }
+    const IJsonValue* at(size_t index) const override {
+        return index < values.size() ? values[index].get() : nullptr;
+    }
+    void add(IJsonValue* value) override {
+        values.push_back(std::unique_ptr<IJsonValue>(value));
+    }
+    void clear() override { values.clear(); }
+    IJsonValue* operator[](size_t index) override { return at(index); }
+    const IJsonValue* operator[](size_t index) const override { return at(index); }
+};
+
+// Object implementation
+class JsonObjectImpl final : public IJsonObject {
+    std::unordered_map<std::string, std::unique_ptr<IJsonValue>> pairs;
+public:
+    IJsonObject* clone() const override {
+        auto obj = CreateObjectImpl();
+        for (auto& p : pairs) {
+            obj->set(p.first, p.second->clone());
+        }
+        return obj;
+    }
+    std::string toString() const override {
+        std::ostringstream ss;
+        ss << "{";
+        bool first = true;
+        for (auto& p : pairs) {
+            if (!first) ss << ",";
+            first = false;
+            ss << "\"" << p.first << "\":" << p.second->toString();
+        }
+        ss << "}";
+        return ss.str();
+    }
+    size_t getSize() const override { return pairs.size(); }
+    bool isEmpty() const override { return pairs.empty(); }
+    IJsonValue* at(const std::string& key) override {
+        auto it = pairs.find(key);
+        return it != pairs.end() ? it->second.get() : nullptr;
+    }
+    const IJsonValue* at(const std::string& key) const override {
+        auto it = pairs.find(key);
+        return it != pairs.end() ? it->second.get() : nullptr;
+    }
+    void set(const std::string& key, IJsonValue* value) override {
+        pairs[key] = std::unique_ptr<IJsonValue>(value);
+    }
+    bool hasKey(const std::string& key) const override {
+        return pairs.find(key) != pairs.end();
+    }
+    void remove(const std::string& key) override {
+        pairs.erase(key);
+    }
+    void clear() override { pairs.clear(); }
+    IJsonValue* operator[](const std::string& key) override { return at(key); }
+};
+
+// JSON Array value wrapper
+class JsonValueArray final : public IJsonValue {
+    std::unique_ptr<IJsonArray> array;
+public:
+    JsonValueArray(IJsonArray* arr) : array(arr ? arr : CreateArrayImpl()) {}
+    IJsonValue* clone() const override { return CreateArray(array->clone()); }
+    std::string toString() const override { return array->toString(); }
+    bool isNull() const override { return false; }
+    bool isBool() const override { return false; }
+    bool isNumber() const override { return false; }
+    bool isString() const override { return false; }
+    bool isArray() const override { return true; }
+    bool isObject() const override { return false; }
+    bool getBoolValue(bool& ok) const override { ok = false; return false; }
+    double getNumberValue(bool& ok) const override { ok = false; return 0.0; }
+    const std::string& getStringValue(bool& ok) const override { ok = false; static std::string empty; return empty; }
+    IJsonArray* getArrayValue() override { return array.get(); }
+    const IJsonArray* getArrayValue() const override { return array.get(); }
+    IJsonObject* getObjectValue() override { return nullptr; }
+    const IJsonObject* getObjectValue() const override { return nullptr; }
+};
+
+// JSON Object value wrapper
+class JsonValueObject final : public IJsonValue {
+    std::unique_ptr<IJsonObject> object;
+public:
+    JsonValueObject(IJsonObject* obj) : object(obj ? obj : CreateObjectImpl()) {}
+    IJsonValue* clone() const override { return CreateObject(object->clone()); }
+    std::string toString() const override { return object->toString(); }
+    bool isNull() const override { return false; }
+    bool isBool() const override { return false; }
+    bool isNumber() const override { return false; }
+    bool isString() const override { return false; }
+    bool isArray() const override { return false; }
+    bool isObject() const override { return true; }
+    bool getBoolValue(bool& ok) const override { ok = false; return false; }
+    double getNumberValue(bool& ok) const override { ok = false; return 0.0; }
+    const std::string& getStringValue(bool& ok) const override { ok = false; static std::string empty; return empty; }
+    IJsonArray* getArrayValue() override { return nullptr; }
+    const IJsonArray* getArrayValue() const override { return nullptr; }
+    IJsonObject* getObjectValue() override { return object.get(); }
+    const IJsonObject* getObjectValue() const override { return object.get(); }
+};
+
+// JSON Document implementation
+class JsonDocumentImpl final : public IJsonDocument {
+    std::unique_ptr<IJsonValue> root;
+    bool valid;
+
+public:
+    JsonDocumentImpl() : valid(false) {}
+
+    IJsonValue* getRoot() override { return root.get(); }
+    const IJsonValue* getRoot() const override { return root.get(); }
+    bool isValid() const override { return valid; }
+    std::string toString() const override {
+        return root ? root->toString() : "";
+    }
+
+    void setRoot(IJsonValue* val) {
+        root.reset(val);
+    }
+
+    ParseRes parse(const char* json, size_t len);
+
+private:
+    ParseRes parseValue(const char*& p, size_t& remaining, IJsonValue*& value);
+    ParseRes parseString(const char*& p, size_t& remaining, IJsonValue*& value);
+    ParseRes parseNumber(const char*& p, size_t& remaining, IJsonValue*& value);
+    ParseRes parseArray(const char*& p, size_t& remaining, IJsonValue*& value);
+    ParseRes parseObject(const char*& p, size_t& remaining, IJsonValue*& value);
+    ParseRes parseBool(const char*& p, size_t& remaining, IJsonValue*& value);
+    ParseRes parseNull(const char*& p, size_t& remaining, IJsonValue*& value);
+    void skipBlanks(const char*& p, size_t& remaining);
+};
+
+void JsonDocumentImpl::skipBlanks(const char*& p, size_t& remaining) {
+    while (remaining > 0 && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')) {
+        ++p;
+        --remaining;
+    }
 }
 
-Json::ParseRes Json::parseNumber(Json& json, Value& value) {
-    Json::ParseRes res;
-    const char*& p = json.cur_p;
+ParseRes JsonDocumentImpl::parseNull(const char*& p, size_t& remaining, IJsonValue*& value) {
+    if (remaining < 4) return ParseRes::INVALID;
+    if (strncmp(p, "null", 4) == 0) {
+        value = CreateNull();
+        p += 4;
+        remaining -= 4;
+        return ParseRes::OK;
+    }
+    return ParseRes::INVALID;
+}
+
+ParseRes JsonDocumentImpl::parseBool(const char*& p, size_t& remaining, IJsonValue*& value) {
+    if (remaining >= 4 && strncmp(p, "true", 4) == 0) {
+        value = CreateBool(true);
+        p += 4;
+        remaining -= 4;
+        return ParseRes::OK;
+    }
+    if (remaining >= 5 && strncmp(p, "false", 5) == 0) {
+        value = CreateBool(false);
+        p += 5;
+        remaining -= 5;
+        return ParseRes::OK;
+    }
+    return ParseRes::INVALID;
+}
+
+ParseRes JsonDocumentImpl::parseNumber(const char*& p, size_t& remaining, IJsonValue*& value) {
     const char* start = p;
 
-    if (*p == '-') {
-        p++;
-    }
+    if (*p == '-') { ++p; --remaining; }
+    if (remaining == 0 || (*p < '0' || *p > '9')) return ParseRes::INVALID;
+
     if (*p == '0') {
-        p++;
-    } else if (*p >= '1' && *p <= '9') {
-        p++;
-        while (*p >= '0' && *p <= '9') {
-            p++;
-        }
+        ++p; --remaining;
     } else {
-        return ParseRes::PARSE_INVALID;
-    }
-    if (*p == '.') {
-        p++;
-        if (*p < '0' || *p > '9') {
-            return ParseRes::PARSE_INVALID;
-        }
-        while (*p >= '0' && *p <= '9') {
-            p++;
+        while (remaining > 0 && *p >= '0' && *p <= '9') {
+            ++p; --remaining;
         }
     }
-    if (*p == 'e' || *p == 'E') {
-        p++;
-        if (*p == '+' || *p == '-') {
-            p++;
-        }
-        if (*p < '0' || *p > '9') {
-            return ParseRes::PARSE_INVALID;
-        }
-        while (*p >= '0' && *p <= '9') {
-            p++;
-        }
-    }
-    if(p >= json.context_end_p){
-        p = json.context_end_p;
-        json.cur_size = json.context_size;
-    }
-    std::string num_str(start, p - start);
-    double num = 0.0;
-    res = validNumber(num, num_str);
-    if(res == ParseRes::PARSE_OK){
-        value.type = JsonType::JSON_NUMBER;
-        value.v.num_val = new double(num);
-    }
-    return res;
-}
 
-Json::ParseRes Json::validNumber(double& ret, std::string& num_str) {
-    Json::ParseRes res;
-    if (num_str.empty()) {
-        return ParseRes::PARSE_INVALID;
+    if (remaining > 0 && *p == '.') {
+        ++p; --remaining;
+        if (remaining == 0 || *p < '0' || *p > '9') return ParseRes::INVALID;
+        while (remaining > 0 && *p >= '0' && *p <= '9') {
+            ++p; --remaining;
+        }
     }
+
+    if (remaining > 0 && (*p == 'e' || *p == 'E')) {
+        ++p; --remaining;
+        if (remaining > 0 && (*p == '+' || *p == '-')) {
+            ++p; --remaining;
+        }
+        if (remaining == 0 || *p < '0' || *p > '9') return ParseRes::INVALID;
+        while (remaining > 0 && *p >= '0' && *p <= '9') {
+            ++p; --remaining;
+        }
+    }
+
+    std::string numStr(start, p - start);
     char* endptr = nullptr;
-    double result = strtod(num_str.c_str(), &endptr);
-    
-    // 检查是否转换了整个字符串
-    if (endptr != num_str.c_str() + num_str.size()) {
-        return ParseRes::PARSE_INVALID;
-    }
-    // 检查是否溢出
-    if (result == HUGE_VAL || result == -HUGE_VAL) {
-        return ParseRes::NUMBLE_TOO_BIG;
-    }
-    // 检查是否下溢
-    if (result == 0.0 && num_str != "0" && num_str != "-0" && 
-        num_str != "0.0" && num_str != "-0.0") {
-        return ParseRes::NUMBLE_TOO_SMALL;
-    }
-    ret = result;
-    return ParseRes::PARSE_OK;
+    double result = strtod(numStr.c_str(), &endptr);
+
+    if (endptr != numStr.c_str() + numStr.size()) return ParseRes::INVALID;
+    if (result == HUGE_VAL || result == -HUGE_VAL) return ParseRes::NUMBER_TOO_BIG;
+
+    value = CreateNumber(result);
+    return ParseRes::OK;
 }
 
-Json::ParseRes Json::parseString(Json& json, Value& value){
-    Json::ParseRes res;
-    const char*& p = json.cur_p;
-
-    if (*p != '"') {
-        return ParseRes::PARSE_INVALID;
-    }
-    p++;
-    json.cur_size++;
+ParseRes JsonDocumentImpl::parseString(const char*& p, size_t& remaining, IJsonValue*& value) {
+    if (remaining == 0 || *p != '"') return ParseRes::INVALID;
+    ++p; --remaining;
 
     std::string str;
-    while (*p != '\0' && *p != '"') {
+    while (remaining > 0 && *p != '"') {
         if (*p == '\\') {
-            p++;
-            json.cur_size++;
-            if (json.cur_size >= json.context_size) {
-                return ParseRes::PARSE_INVALID;
-            }
+            ++p; --remaining;
+            if (remaining == 0) return ParseRes::INVALID;
             switch (*p) {
                 case '"':  str += '"'; break;
                 case '\\': str += '\\'; break;
@@ -266,29 +366,19 @@ Json::ParseRes Json::parseString(Json& json, Value& value){
                 case 'r':  str += '\r'; break;
                 case 't':  str += '\t'; break;
                 case 'u': {
-                    p++;
-                    json.cur_size++;
-                    if (json.cur_size + 5 >= json.context_size) {
-                        return ParseRes::PARSE_INVALID;
-                    }
+                    ++p; --remaining;
+                    if (remaining < 4) return ParseRes::INVALID;
                     unsigned int codepoint = 0;
-                    for (int i = 0; i < 4; i++) {
+                    for (int i = 0; i < 4; ++i) {
                         char c = *p;
-                        if (c >= '0' && c <= '9') {
-                            codepoint = (codepoint << 4) | (c - '0');
-                        } else if (c >= 'a' && c <= 'f') {
-                            codepoint = (codepoint << 4) | (c - 'a' + 10);
-                        } else if (c >= 'A' && c <= 'F') {
-                            codepoint = (codepoint << 4) | (c - 'A' + 10);
-                        } else {
-                            return ParseRes::PARSE_INVALID;
-                        }
-                        p++;
-                        json.cur_size++;
+                        if (c >= '0' && c <= '9') codepoint = (codepoint << 4) | (c - '0');
+                        else if (c >= 'a' && c <= 'f') codepoint = (codepoint << 4) | (c - 'a' + 10);
+                        else if (c >= 'A' && c <= 'F') codepoint = (codepoint << 4) | (c - 'A' + 10);
+                        else return ParseRes::INVALID;
+                        ++p; --remaining;
                     }
-                    if (codepoint < 0x80) {
-                        str += (char)codepoint;
-                    } else if (codepoint < 0x800) {
+                    if (codepoint < 0x80) str += (char)codepoint;
+                    else if (codepoint < 0x800) {
                         str += (char)(0xC0 | (codepoint >> 6));
                         str += (char)(0x80 | (codepoint & 0x3F));
                     } else {
@@ -298,737 +388,170 @@ Json::ParseRes Json::parseString(Json& json, Value& value){
                     }
                     continue;
                 }
-                default:
-                    return ParseRes::PARSE_INVALID;
+                default: return ParseRes::INVALID;
             }
-            p++;
-            json.cur_size++;
         } else {
             str += *p;
-            p++;
-            json.cur_size++;
         }
-
-        if (json.cur_size >= json.context_size) {
-            return ParseRes::PARSE_INVALID;
-        }
+        ++p; --remaining;
     }
 
-    if (*p != '"') {
-        return ParseRes::PARSE_INVALID;
-    }
-    p++;
-    json.cur_size++;
+    if (remaining == 0 || *p != '"') return ParseRes::INVALID;
+    ++p; --remaining;
 
-    value.type = JsonType::JSON_STRING;
-    value.v.str_val = new std::string(str);
-    res = ParseRes::PARSE_OK;
-    return res;
+    value = CreateString(std::move(str));
+    return ParseRes::OK;
 }
 
-Json::ParseRes Json::parseArray(Json& json, Value& value){
-    Json::ParseRes res;
-    const char*& p = json.cur_p;
+ParseRes JsonDocumentImpl::parseArray(const char*& p, size_t& remaining, IJsonValue*& value) {
+    if (remaining == 0 || *p != '[') return ParseRes::INVALID;
+    ++p; --remaining;
 
-    if (*p != '[') {
-        return ParseRes::PARSE_INVALID;
-    }
-    p++;
-    json.cur_size++;
-    if (json.cur_size >= json.context_size) {
-        return ParseRes::PARSE_INVALID;
+    auto arr = CreateArrayImpl();
+
+    skipBlanks(p, remaining);
+    if (remaining > 0 && *p == ']') {
+        ++p; --remaining;
+        value = CreateArray(arr);
+        return ParseRes::OK;
     }
 
-    value.type = JsonType::JSON_ARRAY;
-    value.v.arr_val = new Json::Array();
-    Value* ele;
-    int eles_nums = 0;
-
-    while(*p != ']'&& *p != '\0'){
-        if(eles_nums > 0){
-            if(*p == ','){
-                p++;
-                json.cur_size++;
-                json.cur_size += skipBlanks(json.cur_p);
-            }else{
-                return ParseRes::PARSE_INVALID;
-            }
-        }
-        ele  = new Value();
-        res = parseValue(json, *ele);
-        json.cur_size += skipBlanks(json.cur_p);
-        if (json.cur_size >= json.context_size) {
-            delete ele;
-            return ParseRes::PARSE_INVALID;
-        }
-        if(res == ParseRes::PARSE_OK){
-            value.v.arr_val->values.push_back(ele);
-            value.v.arr_val->size++;
-            eles_nums++;
-        }else{
-            delete ele;
-            return res;
-        }
-        ele = nullptr;
-    }
-    if(*p != ']'){
-        return ParseRes::PARSE_INVALID;
-    }
-    p++;
-    json.cur_size++;
-    return ParseRes::PARSE_OK;
-}
-
-Json::ParseRes Json::parseObject(Json& json, Value& value){
-    Json::ParseRes res;
-    const char*& p = json.cur_p;
-
-    if (*p != '{') {
-        return ParseRes::PARSE_INVALID;
-    }
-    p++;
-    json.cur_size++;
-    if (json.cur_size >= json.context_size) {
-        return ParseRes::PARSE_INVALID;
-    }
-
-    value.type = JsonType::JSON_OBJECT;
-    value.v.obj_val = new Object();
-    Value* ele;
-    int pairs_nums = 0;
-    while(*p != '}' && *p != '\0'){
-        if(pairs_nums > 0){
-            if(*p == ','){
-                p++;
-                json.cur_size++;
-                json.cur_size += skipBlanks(json.cur_p);
-            }
-            else{
-                return ParseRes::PARSE_INVALID;
-            }
-        }
-        Value key;
-        res = parseValue(json, key);
-        if(key.type != JsonType::JSON_STRING){
-            return ParseRes::PARSE_INVALID;
-        }
-        if(res != ParseRes::PARSE_OK){
-            return res;
-        }
-        std::string key_str = *(key.v.str_val);
-        delete key.v.str_val;
-        key.v.str_val = nullptr;   // 大坑,局部变量手动删除需要重置,不然离开作用域会再次删除
-        key.type = JsonType::NOT_INIT;
-        json.cur_size += skipBlanks(json.cur_p);
-        if(*p != ':'){
-            return ParseRes::PARSE_INVALID;
-        }
-        p++;
-        json.cur_size++;
-        ele = new Value();
-        res = parseValue(json, *ele);
-        json.cur_size += skipBlanks(json.cur_p);
-        if (json.cur_size >= json.context_size) {
-            delete ele;
-            return ParseRes::PARSE_INVALID;
-        }
-        if(res == ParseRes::PARSE_OK){
-            value.v.obj_val->pairs[key_str] = ele;
-            value.v.obj_val->size++;
-        }else{
-            delete ele;
-            return res;
-        }
-        ele = nullptr;
-        json.cur_size += skipBlanks(json.cur_p);
-        pairs_nums++;
-    }
-    if(*p != '}'){
-        return ParseRes::PARSE_INVALID;
-    }
-    p++;
-    json.cur_size++;
-    return ParseRes::PARSE_OK;
-}
-
-Json::Json() : value(root) {
-    this->context_end_p = nullptr;
-    this->context_size = 0;
-    this->context_start_p = nullptr;
-    this->cur_p = nullptr;
-    this->cur_size = 0;
-    this->root = new Value();
-}
-
-Json::Json(const char* context, int size) : value(root) {
-    this->context_start_p = context;
-    this->cur_p = context;
-    this->context_size = size;
-    this->cur_size = 0;
-    this->context_end_p = context + size;
-    this->root = new Value();
-}
-
-Json::~Json(){
-    delete root;
-    this->context_end_p = nullptr;
-    this->context_size = 0;
-    this->context_start_p = nullptr;
-    this->cur_p = nullptr;
-    this->cur_size = 0;
-}
-
-Json::Value::Value(){
-    this->type = JsonType::NOT_INIT;
-    this->v.null_val = nullptr;
-    this->v.bool_val = nullptr;
-    this->v.str_val = nullptr;
-    this->v.arr_val = nullptr;
-    this->v.obj_val = nullptr;
-    this->v.num_val = nullptr;
-}
-
-Json::Value::~Value(){
-    switch (this->type)
-    {
-    case JsonType::JSON_ARRAY:
-        delete this->v.arr_val;
-        break;
-    case JsonType::JSON_BOOLEN:
-        delete this->v.bool_val;
-        break;
-    case JsonType::JSON_NULL:
-        break;
-    case JsonType::JSON_NUMBER:
-        delete this->v.num_val;
-        break;
-    case JsonType::JSON_OBJECT:
-        delete this->v.obj_val;
-        break;
-    case JsonType::JSON_STRING:
-        delete this->v.str_val;
-        break;
-    case JsonType::NOT_INIT:
-        break;
-    default:
-        break;
-    }
-}
-
-Json::Value::Value(const Value& other): type(other.type){
-    switch (other.type)
-    {
-    case JsonType::NOT_INIT:
-        break;
-    case JsonType::JSON_NULL:
-        v.null_val = nullptr;
-        break;
-    case JsonType::JSON_BOOLEN:
-        v.bool_val = new bool(*other.v.bool_val);
-        break;
-    case JsonType::JSON_STRING:
-        v.str_val = new std::string(*other.v.str_val);
-        break;
-    case JsonType::JSON_NUMBER:
-        v.num_val = new double(*other.v.num_val);
-        break;
-    case JsonType::JSON_ARRAY:
-        v.arr_val = new Array(*other.v.arr_val);
-        break;
-    case JsonType::JSON_OBJECT:
-        v.obj_val = new Object(*other.v.obj_val);
-        break;
-    default:
-        break;
-    }
-}
-
-Json::Value::Value(Value&& other) noexcept: type(other.type), v(other.v) {
-    // 将源对象置为 NOT_INIT，避免重复释放
-    other.type = JsonType::NOT_INIT;
-}
-
-Json::Value& Json::Value::operator=(const Value& other){
-    // 防止自赋值
-    if (this == &other) {
-        return *this;
-    }
-
-    // 释放旧资源
-    switch (this->type) {
-    case JsonType::JSON_BOOLEN:
-        delete v.bool_val;
-        break;
-    case JsonType::JSON_STRING:
-        delete v.str_val;
-        break;
-    case JsonType::JSON_NUMBER:
-        delete v.num_val;
-        break;
-    case JsonType::JSON_ARRAY:
-        delete v.arr_val;
-        break;
-    case JsonType::JSON_OBJECT:
-        delete v.obj_val;
-        break;
-    default:
-        break;
-    }
-
-    // 深拷贝新值
-    this->type = other.type;
-    switch (other.type) {
-    case JsonType::NOT_INIT:
-        break;
-    case JsonType::JSON_NULL:
-        v.null_val = nullptr;
-        break;
-    case JsonType::JSON_BOOLEN:
-        v.bool_val = new bool(*other.v.bool_val);
-        break;
-    case JsonType::JSON_STRING:
-        v.str_val = new std::string(*other.v.str_val);
-        break;
-    case JsonType::JSON_NUMBER:
-        v.num_val = new double(*other.v.num_val);
-        break;
-    case JsonType::JSON_ARRAY:
-        v.arr_val = new Array(*other.v.arr_val);
-        break;
-    case JsonType::JSON_OBJECT:
-        v.obj_val = new Object(*other.v.obj_val);
-        break;
-    default:
-        break;
-    }
-
-    return *this;
-}
-
-Json::Value& Json::Value::operator=(Value&& other) noexcept {
-    // 防止自赋值
-    if (this == &other) {
-        return *this;
-    }
-
-    // 释放旧资源
-    switch (this->type) {
-    case JsonType::JSON_BOOLEN:
-        delete v.bool_val;
-        break;
-    case JsonType::JSON_STRING:
-        delete v.str_val;
-        break;
-    case JsonType::JSON_NUMBER:
-        delete v.num_val;
-        break;
-    case JsonType::JSON_ARRAY:
-        delete v.arr_val;
-        break;
-    case JsonType::JSON_OBJECT:
-        delete v.obj_val;
-        break;
-    default:
-        break;
-    }
-
-    // 转移资源（浅拷贝 + 将源对象置空）
-    this->type = other.type;
-    this->v = other.v;
-
-    // 将源对象置为 NOT_INIT，避免重复释放
-    other.type = JsonType::NOT_INIT;
-
-    return *this;
-}
-
-
-Json::Array::Array(): size(0) {}
-
-Json::Array::~Array(){
-    for(Value* ele : values){
-        delete ele;
-    }
-    values.clear();
-    this->size = 0;
-}
-
-Json::Array::Array(const Array& other):size(other.size){
-    for(Value* p:other.values){
-        this->values.push_back(new Value(*p));
-    }
-}
-
-Json::Array::Array(Array&& other) noexcept
-    : values(std::move(other.values)), size(other.size) {
-    // 将源对象置空
-    other.size = 0;
-}
-
-Json::Array& Json::Array::operator=(const Array& other){
-    if (this == &other) {
-        return *this;
-    }
-
-    // 释放旧资源
-    for (Value* v : values) {
-        delete v;
-    }
-    values.clear();
-
-    // 深拷贝
-    this->size = other.size;
-    for (Value* p : other.values) {
-        this->values.push_back(new Value(*p));
-    }
-
-    return *this;
-}
-
-Json::Array& Json::Array::operator=(Array&& other) noexcept {
-    if (this == &other) {
-        return *this;
-    }
-
-    // 释放旧资源
-    for (Value* v : values) {
-        delete v;
-    }
-
-    // 转移资源
-    this->values = std::move(other.values);
-    this->size = other.size;
-
-    // 将源对象置空
-    other.size = 0;
-
-    return *this;
-}
-
-Json::Object::Object(): size(0) {}
-
-Json::Object::Object(const Object& other): size(other.size) {
-    for (auto& pair : other.pairs) {
-        pairs[pair.first] = new Value(*pair.second);
-    }
-}
-
-Json::Object::Object(Object&& other) noexcept
-    : pairs(std::move(other.pairs)), size(other.size) {
-    // 将源对象置空
-    other.size = 0;
-}
-
-Json::Object& Json::Object::operator=(const Object& other) {
-    if (this == &other) {
-        return *this;
-    }
-
-    // 释放旧资源
-    for (auto& pair : pairs) {
-        delete pair.second;
-    }
-    pairs.clear();
-
-    // 深拷贝
-    this->size = other.size;
-    for (auto& pair : other.pairs) {
-        pairs[pair.first] = new Value(*pair.second);
-    }
-
-    return *this;
-}
-
-Json::Object& Json::Object::operator=(Object&& other) noexcept {
-    if (this == &other) {
-        return *this;
-    }
-
-    // 释放旧资源
-    for (auto& pair : pairs) {
-        delete pair.second;
-    }
-
-    // 转移资源
-    this->pairs = std::move(other.pairs);
-    this->size = other.size;
-
-    // 将源对象置空
-    other.size = 0;
-
-    return *this;
-}
-
-Json::Object::~Object(){
-    for(auto it = pairs.begin(); it!=pairs.end(); it++){
-        delete it->second;
-    }
-    pairs.clear();
-    this->size = 0;
-}
-
-int Json::clearJson(Json& json){
-    if(json.root != nullptr && json.root->type != JsonType::NOT_INIT){
-        delete json.root;
-        json.root = new Value();
-    }
-    json.context_end_p = nullptr;
-    json.context_size = 0;
-    json.context_start_p = nullptr;
-    json.cur_p = nullptr;
-    json.cur_size = 0;
-    return 0;
-}
-
-Json::Status Json::setValue(Value* other){
-    this->root = other;
-    return Status::ok;
-}
-
-// ========== Value 运算符重载实现 ==========
-
-bool Json::Value::operator==(const Value& other) const {
-    if (other.type != this->type) return false;
-    switch (other.type) {
-    case JsonType::NOT_INIT:
-        return true;
-    case JsonType::JSON_NULL:
-        return true;
-    case JsonType::JSON_BOOLEN:
-        return *(this->v.bool_val) == *(other.v.bool_val);
-    case JsonType::JSON_NUMBER:
-        return *(this->v.num_val) == *(other.v.num_val);
-    case JsonType::JSON_STRING:
-        return *(this->v.str_val) == *(other.v.str_val);
-    case JsonType::JSON_ARRAY:
-        return *(this->v.arr_val) == *(other.v.arr_val);
-    case JsonType::JSON_OBJECT:
-        return *(this->v.obj_val) == *(other.v.obj_val);
-    default:
-        return false;
-    }
-}
-
-bool Json::Value::operator!=(const Value& other) const {
-    return !(*this == other);
-}
-
-bool Json::Value::operator==(const void* p) const {
-    return (p == nullptr && this->type == JsonType::JSON_NULL);
-}
-
-bool Json::Value::operator!=(const void* p) const {
-    return !(*this == p);
-}
-
-bool Json::Value::operator==(const char* str) const {
-    if (this->type != JsonType::JSON_STRING || str == nullptr) {
-        return false;
-    }
-    return this->v.str_val->compare(str) == 0;
-}
-
-bool Json::Value::operator!=(const char* str) const {
-    return !(*this == str);
-}
-
-bool Json::Value::operator==(const std::string& str) const {
-    if (this->type != JsonType::JSON_STRING) {
-        return false;
-    }
-    return *(this->v.str_val) == str;
-}
-
-bool Json::Value::operator!=(const std::string& str) const {
-    return !(*this == str);
-}
-
-bool Json::Value::operator==(bool boolen) const {
-    if (this->type != JsonType::JSON_BOOLEN) {
-        return false;
-    }
-    return *(this->v.bool_val) == boolen;
-}
-
-bool Json::Value::operator!=(bool boolen) const {
-    return !(*this == boolen);
-}
-
-bool Json::Value::operator==(double num) const {
-    if (this->type != JsonType::JSON_NUMBER) {
-        return false;
-    }
-    return *(this->v.num_val) == num;
-}
-
-bool Json::Value::operator!=(double num) const {
-    return !(*this == num);
-}
-
-bool Json::Value::operator==(int num) const {
-    if (this->type != JsonType::JSON_NUMBER) {
-        return false;
-    }
-    return *(this->v.num_val) == static_cast<double>(num);
-}
-
-bool Json::Value::operator!=(int num) const {
-    return !(*this == num);
-}
-
-bool Json::Value::operator==(float num) const {
-    if (this->type != JsonType::JSON_NUMBER) {
-        return false;
-    }
-    return *(this->v.num_val) == static_cast<double>(num);
-}
-
-bool Json::Value::operator!=(float num) const {
-    return !(*this == num);
-}
-
-bool Json::Value::operator==(const Array& array) const {
-    if (this->type != JsonType::JSON_ARRAY ||
-        this->v.arr_val->size != array.size) {
-        return false;
-    }
-    return *this->v.arr_val == array;
-}
-
-bool Json::Value::operator!=(const Array& array) const {
-    return !(*this == array);
-}
-
-bool Json::Value::operator==(const Object& obj) const {
-    if (this->type != JsonType::JSON_OBJECT ||
-        this->v.obj_val->size != obj.size ||
-        this->v.obj_val->pairs.size() != obj.pairs.size()) {
-        return false;
-    }
-    return *this->v.obj_val == obj;
-}
-
-bool Json::Value::operator!=(const Object& obj) const {
-    return !(*this == obj);
-}
-
-// ========== Value getValue 函数实现 ==========
-
-bool* Json::Value::getBool() const {
-    if (type == JsonType::JSON_BOOLEN) {
-        return v.bool_val;
-    }
-    return nullptr;
-}
-
-double* Json::Value::getNumber() const {
-    if (type == JsonType::JSON_NUMBER) {
-        return v.num_val;
-    }
-    return nullptr;
-}
-
-std::string* Json::Value::getString() const {
-    if (type == JsonType::JSON_STRING) {
-        return v.str_val;
-    }
-    return nullptr;
-}
-
-Json::Array* Json::Value::getArray() const {
-    if (type == JsonType::JSON_ARRAY) {
-        return v.arr_val;
-    }
-    return nullptr;
-}
-
-Json::Object* Json::Value::getObject() const {
-    if (type == JsonType::JSON_OBJECT) {
-        return v.obj_val;
-    }
-    return nullptr;
-}
-
-// 类型安全获取
-bool Json::Value::getValue(bool*& val) const {
-    if (type == JsonType::JSON_BOOLEN) {
-        val = v.bool_val;
-        return true;
-    }
-    return false;
-}
-
-bool Json::Value::getValue(double*& val) const {
-    if (type == JsonType::JSON_NUMBER) {
-        val = v.num_val;
-        return true;
-    }
-    return false;
-}
-
-bool Json::Value::getValue(std::string*& val) const {
-    if (type == JsonType::JSON_STRING) {
-        val = v.str_val;
-        return true;
-    }
-    return false;
-}
-
-bool Json::Value::getValue(Array*& val) const {
-    if (type == JsonType::JSON_ARRAY) {
-        val = v.arr_val;
-        return true;
-    }
-    return false;
-}
-
-bool Json::Value::getValue(Object*& val) const {
-    if (type == JsonType::JSON_OBJECT) {
-        val = v.obj_val;
-        return true;
-    }
-    return false;
-}
-
-// ========== Object 运算符重载实现 ==========
-
-bool Json::Object::operator==(const Object& other) const {
-    if (this->size != other.size ||
-        this->pairs.size() != other.pairs.size()) {
-        return false;
-    }
-    for (auto& pair : this->pairs) {
-        auto it = other.pairs.find(pair.first);
-        if (it == other.pairs.end()) {
-            return false;
-        }
-        if (!(*pair.second == *it->second)) {
-            return false;
+    while (remaining > 0 && *p != ']') {
+        IJsonValue* elem = nullptr;
+        auto res = parseValue(p, remaining, elem);
+        if (res != ParseRes::OK) return res;
+        arr->add(elem);
+
+        skipBlanks(p, remaining);
+        if (remaining > 0 && *p == ',') {
+            ++p; --remaining;
+            skipBlanks(p, remaining);
+        } else if (remaining > 0 && *p != ']') {
+            return ParseRes::INVALID;
         }
     }
-    return true;
+
+    if (remaining == 0 || *p != ']') return ParseRes::INVALID;
+    ++p; --remaining;
+
+    value = CreateArray(arr);
+    return ParseRes::OK;
 }
 
-bool Json::Object::operator!=(const Object& other) const {
-    return !(*this == other);
-}
+ParseRes JsonDocumentImpl::parseObject(const char*& p, size_t& remaining, IJsonValue*& value) {
+    if (remaining == 0 || *p != '{') return ParseRes::INVALID;
+    ++p; --remaining;
 
-// ========== Array 运算符重载实现 ==========
+    auto obj = CreateObjectImpl();
 
-bool Json::Array::operator==(const Array& other) const {
-    if (this->size != other.size ||
-        this->values.size() != other.values.size()) {
-        return false;
+    skipBlanks(p, remaining);
+    if (remaining > 0 && *p == '}') {
+        ++p; --remaining;
+        value = CreateObject(obj);
+        return ParseRes::OK;
     }
-    for (size_t i = 0; i < this->values.size(); i++) {
-        if (!(*this->values[i] == *other.values[i])) {
-            return false;
+
+    while (remaining > 0 && *p != '}') {
+        skipBlanks(p, remaining);
+        if (*p != '"') return ParseRes::INVALID;
+
+        IJsonValue* keyValue = nullptr;
+        auto res = parseValue(p, remaining, keyValue);
+        if (res != ParseRes::OK) return res;
+
+        bool ok = false;
+        std::string key = keyValue->getStringValue(ok);
+        delete keyValue;
+        if (!ok) return ParseRes::INVALID;
+
+        skipBlanks(p, remaining);
+        if (remaining == 0 || *p != ':') return ParseRes::INVALID;
+        ++p; --remaining;
+
+        IJsonValue* val = nullptr;
+        res = parseValue(p, remaining, val);
+        if (res != ParseRes::OK) return res;
+
+        obj->set(key, val);
+
+        skipBlanks(p, remaining);
+        if (remaining > 0 && *p == ',') {
+            ++p; --remaining;
+            skipBlanks(p, remaining);
+        } else if (remaining > 0 && *p != '}') {
+            return ParseRes::INVALID;
         }
     }
-    return true;
+
+    if (remaining == 0 || *p != '}') return ParseRes::INVALID;
+    ++p; --remaining;
+
+    value = CreateObject(obj);
+    return ParseRes::OK;
 }
 
-bool Json::Array::operator!=(const Array& other) const {
-    return !(*this == other);
+ParseRes JsonDocumentImpl::parseValue(const char*& p, size_t& remaining, IJsonValue*& value) {
+    skipBlanks(p, remaining);
+    if (remaining == 0) return ParseRes::VALUE_VOID;
+
+    switch (*p) {
+        case 'n': return parseNull(p, remaining, value);
+        case 't': case 'f': return parseBool(p, remaining, value);
+        case '"': return parseString(p, remaining, value);
+        case '[': return parseArray(p, remaining, value);
+        case '{': return parseObject(p, remaining, value);
+        case '-': case '0': case '1': case '2': case '3': case '4':
+        case '5': case '6': case '7': case '8': case '9':
+            return parseNumber(p, remaining, value);
+        default: return ParseRes::INVALID;
+    }
 }
 
+ParseRes JsonDocumentImpl::parse(const char* json, size_t len) {
+    const char* p = json;
+    size_t remaining = len;
+
+    skipBlanks(p, remaining);
+    IJsonValue* value = nullptr;
+    auto res = parseValue(p, remaining, value);
+    if (res != ParseRes::OK) return res;
+
+    skipBlanks(p, remaining);
+    if (remaining > 0) return ParseRes::INVALID;
+
+    root.reset(value);
+    valid = true;
+    return ParseRes::OK;
+}
+
+// Factory functions implementation
+IJsonValue* CreateNull() { return new JsonValueNull(); }
+IJsonValue* CreateBool(bool value) { return new JsonValueBool(value); }
+IJsonValue* CreateNumber(double value) { return new JsonValueNumber(value); }
+IJsonValue* CreateString(const std::string& value) { return new JsonValueString(value); }
+IJsonValue* CreateString(std::string&& value) { return new JsonValueString(std::move(value)); }
+IJsonValue* CreateArray() { return new JsonValueArray(CreateArrayImpl()); }
+IJsonValue* CreateObject() { return new JsonValueObject(CreateObjectImpl()); }
+IJsonValue* CreateArray(IJsonArray* arr) { return new JsonValueArray(arr); }
+IJsonValue* CreateObject(IJsonObject* obj) { return new JsonValueObject(obj); }
+
+IJsonArray* CreateArrayImpl() { return new JsonArrayImpl(); }
+IJsonObject* CreateObjectImpl() { return new JsonObjectImpl(); }
+
+IJsonDocument* CreateDocument() { return new JsonDocumentImpl(); }
+
+void DestroyDocument(IJsonDocument* doc) {
+    delete doc;
+}
+
+ParseRes ParseJson(IJsonDocument* doc, const char* json) {
+    return ParseJson(doc, json, strlen(json));
+}
+
+ParseRes ParseJson(IJsonDocument* doc, const char* json, size_t len) {
+    auto impl = dynamic_cast<JsonDocumentImpl*>(doc);
+    if (!impl) return ParseRes::INIT_ERROR;
+    return impl->parse(json, len);
+}
+
+} // namespace TinyJson

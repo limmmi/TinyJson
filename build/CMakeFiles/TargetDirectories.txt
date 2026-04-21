@@ -1,0 +1,6 @@
+C:/Users/19539/Desktop/TinyJson/build/CMakeFiles/TinyJson.dir
+C:/Users/19539/Desktop/TinyJson/build/CMakeFiles/TinyJson_static.dir
+C:/Users/19539/Desktop/TinyJson/build/CMakeFiles/ALL_BUILD.dir
+C:/Users/19539/Desktop/TinyJson/build/CMakeFiles/ZERO_CHECK.dir
+C:/Users/19539/Desktop/TinyJson/build/test/CMakeFiles/test_parser.dir
+C:/Users/19539/Desktop/TinyJson/build/test/CMakeFiles/ALL_BUILD.dir

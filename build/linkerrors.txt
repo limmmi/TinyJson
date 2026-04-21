@@ -1,0 +1,41 @@
+================================================================================
+Linker Errors
+Generated: 2026-04-21T08:23:14.406Z
+Total Errors: 12
+================================================================================
+
+[LNK2019] (MSVC)
+无法解析的外部符号 "__declspec(dllimport) class TinyJson::IJsonValue * __cdecl TinyJson::CreateNull(void)" (__imp_?CreateNull@TinyJson@@YAPEAVIJsonValue@1@XZ)，函数 "void __cdecl testCreate(void)" (?testCreate@@YAXXZ) 中引用了该符号 [C:\Users\19539\Desktop\TinyJson\build\test\test_parser.vcxproj]
+
+[LNK2019] (MSVC)
+无法解析的外部符号 "__declspec(dllimport) class TinyJson::IJsonValue * __cdecl TinyJson::CreateBool(bool)" (__imp_?CreateBool@TinyJson@@YAPEAVIJsonValue@1@_N@Z)，函数 "void __cdecl testCreate(void)" (?testCreate@@YAXXZ) 中引用了该符号 [C:\Users\19539\Desktop\TinyJson\build\test\test_parser.vcxproj]
+
+[LNK2019] (MSVC)
+无法解析的外部符号 "__declspec(dllimport) class TinyJson::IJsonValue * __cdecl TinyJson::CreateNumber(double)" (__imp_?CreateNumber@TinyJson@@YAPEAVIJsonValue@1@N@Z)，函数 "void __cdecl testCreate(void)" (?testCreate@@YAXXZ) 中引用了该符号 [C:\Users\19539\Desktop\TinyJson\build\test\test_parser.vcxproj]
+
+[LNK2019] (MSVC)
+无法解析的外部符号 "__declspec(dllimport) class TinyJson::IJsonValue * __cdecl TinyJson::CreateString(class std::basic_string<char,struct std::char_traits<char>,class std::allocator<char> > &&)" (__imp_?CreateString@TinyJson@@YAPEAVIJsonValue@1@$$QEAV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z)，函数 "void __cdecl testCreate(void)" (?testCreate@@YAXXZ) 中引用了该符号 [C:\Users\19539\Desktop\TinyJson\build\test\test_parser.vcxproj]
+
+[LNK2019] (MSVC)
+无法解析的外部符号 "__declspec(dllimport) class TinyJson::IJsonValue * __cdecl TinyJson::CreateArray(class TinyJson::IJsonArray *)" (__imp_?CreateArray@TinyJson@@YAPEAVIJsonValue@1@PEAVIJsonArray@1@@Z)，函数 "void __cdecl testCreate(void)" (?testCreate@@YAXXZ) 中引用了该符号 [C:\Users\19539\Desktop\TinyJson\build\test\test_parser.vcxproj]
+
+[LNK2019] (MSVC)
+无法解析的外部符号 "__declspec(dllimport) class TinyJson::IJsonValue * __cdecl TinyJson::CreateObject(class TinyJson::IJsonObject *)" (__imp_?CreateObject@TinyJson@@YAPEAVIJsonValue@1@PEAVIJsonObject@1@@Z)，函数 "void __cdecl testCreate(void)" (?testCreate@@YAXXZ) 中引用了该符号 [C:\Users\19539\Desktop\TinyJson\build\test\test_parser.vcxproj]
+
+[LNK2019] (MSVC)
+无法解析的外部符号 "__declspec(dllimport) class TinyJson::IJsonArray * __cdecl TinyJson::CreateArrayImpl(void)" (__imp_?CreateArrayImpl@TinyJson@@YAPEAVIJsonArray@1@XZ)，函数 "void __cdecl testCreate(void)" (?testCreate@@YAXXZ) 中引用了该符号 [C:\Users\19539\Desktop\TinyJson\build\test\test_parser.vcxproj]
+
+[LNK2019] (MSVC)
+无法解析的外部符号 "__declspec(dllimport) class TinyJson::IJsonObject * __cdecl TinyJson::CreateObjectImpl(void)" (__imp_?CreateObjectImpl@TinyJson@@YAPEAVIJsonObject@1@XZ)，函数 "void __cdecl testCreate(void)" (?testCreate@@YAXXZ) 中引用了该符号 [C:\Users\19539\Desktop\TinyJson\build\test\test_parser.vcxproj]
+
+[LNK2019] (MSVC)
+无法解析的外部符号 "__declspec(dllimport) class TinyJson::IJsonDocument * __cdecl TinyJson::CreateDocument(void)" (__imp_?CreateDocument@TinyJson@@YAPEAVIJsonDocument@1@XZ)，函数 "void __cdecl testParse(void)" (?testParse@@YAXXZ) 中引用了该符号 [C:\Users\19539\Desktop\TinyJson\build\test\test_parser.vcxproj]
+
+[LNK2019] (MSVC)
+无法解析的外部符号 "__declspec(dllimport) void __cdecl TinyJson::DestroyDocument(class TinyJson::IJsonDocument *)" (__imp_?DestroyDocument@TinyJson@@YAXPEAVIJsonDocument@1@@Z)，函数 "void __cdecl testParse(void)" (?testParse@@YAXXZ) 中引用了该符号 [C:\Users\19539\Desktop\TinyJson\build\test\test_parser.vcxproj]
+
+[LNK2019] (MSVC)
+无法解析的外部符号 "__declspec(dllimport) enum TinyJson::ParseRes __cdecl TinyJson::ParseJson(class TinyJson::IJsonDocument *,char const *)" (__imp_?ParseJson@TinyJson@@YA?AW4ParseRes@1@PEAVIJsonDocument@1@PEBD@Z)，函数 "void __cdecl testParse(void)" (?testParse@@YAXXZ) 中引用了该符号 [C:\Users\19539\Desktop\TinyJson\build\test\test_parser.vcxproj]
+
+[LNK1120] (MSVC)
+11 个无法解析的外部命令 [C:\Users\19539\Desktop\TinyJson\build\test\test_parser.vcxproj]

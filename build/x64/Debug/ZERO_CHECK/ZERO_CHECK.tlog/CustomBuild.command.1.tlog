@@ -1,0 +1,10 @@
+^C:\USERS\19539\DESKTOP\TINYJSON\BUILD\CMAKEFILES\28D475065C85A9F6048550CF66820E83\GENERATE.STAMP.RULE
+setlocal
+"C:\Program Files\CMake\bin\cmake.exe" -SC:/Users/19539/Desktop/TinyJson -BC:/Users/19539/Desktop/TinyJson/build --check-stamp-list CMakeFiles/generate.stamp.list --vs-solution-file C:/Users/19539/Desktop/TinyJson/build/TinyJson.sln
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd
